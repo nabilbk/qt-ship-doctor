@@ -96,7 +96,7 @@ The Markdown report is appended to the job summary; the `exit-code` and `report`
 - Authenticode: only the *presence* of a signature blob is checked; the certificate chain is not validated.
 - QML embedded in resources is found only when stored uncompressed; otherwise pass `--qml-dir`.
 - Plugin and QML lookup follows a documented approximation of Qt 6 rules ([RULES.md](docs/RULES.md)).
-- Windows / Qt 6 only. Tested on synthetic PE files and on PE files produced by clang + lld-link; not yet on a real Qt installation.
+- Windows / Qt 6 only. Tested on synthetic PE files, on PE files produced by clang + lld-link, and on the deployment folder of a real Qt 6 Widgets application.
 
 ## Development
 
