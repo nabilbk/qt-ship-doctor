@@ -29,6 +29,7 @@ Python 3.10 or later, no runtime dependency. Tested on Linux; the CI matrix also
 
 ```sh
 pip install .            # from a clone; PyPI publication is planned for v0.3
+pip install git+https://github.com/nabilbk/qt-ship-doctor.git@v0.1.0
 qt-ship-doctor --version
 ```
 
@@ -79,7 +80,7 @@ qt-ship-doctor check examples/broken-app --qml-dir examples/broken-app-src/qml \
 ```yaml
 - uses: actions/checkout@v4
 # ... build and run windeployqt into dist/MyApp ...
-- uses: <owner>/qt-ship-doctor@v0.1.0   # or a local path: ./
+- uses: nabilbk/qt-ship-doctor@v0.1.0   # or a local path: ./
   with:
     path: dist/MyApp
     qml-dir: src/qml            # optional
