@@ -1,0 +1,79 @@
+Qt Ship Doctor 0.1.0
+Target:   examples/broken-app
+Binaries: 7 PE file(s), application architecture: x64
+
+ERROR   QSD002  Qt6Quick.dll is imported by InvoiceViewer.exe, qml/QtQuick/qtquick2plugin.dll and is
+                not in the deployment; on this machine it is only found through PATH
+                (examples/dev-machine-path), so it will be missing on a clean machine.
+                at:  InvoiceViewer.exe
+                fix: Copy Qt6Quick.dll next to the executable (windeployqt does this for Qt DLLs)
+                     and re-test with a PATH that does not contain your Qt or compiler bin folders.
+
+ERROR   QSD004  Qt6Network.dll is x86 but InvoiceViewer.exe is x64; Windows will refuse to load it.
+                at:  Qt6Network.dll
+                fix: Replace Qt6Network.dll with the x64 build from the same Qt kit/compiler as the
+                     application.
+
+ERROR   QSD010  Qt6Gui is used but platforms/qwindows.dll was not found; the application will stop
+                with "no Qt platform plugin could be initialized".
+                at:  platforms/qwindows.dll
+                fix: Copy plugins/platforms/qwindows.dll from your Qt kit to platforms/ (windeployqt
+                     does it).
+
+ERROR   QSD020  QML module QtQuick.Controls is imported by examples/broken-app-src/qml/main.qml,
+                InvoiceViewer.exe (embedded) but QtQuick/Controls/qmldir is not deployed; the window
+                will stay empty ("module 'QtQuick.Controls' is not installed").
+                at:  examples/broken-app-src/qml/main.qml
+                fix: Run windeployqt with --qmldir <your QML sources> or copy qml/QtQuick/Controls/
+                     from your Qt kit to qml/.
+
+ERROR   QSD021  qml/QtQuick/Layouts/qmldir declares plugin qquicklayoutsplugin but
+                qquicklayoutsplugin.dll is not next to it; importing QtQuick.Layouts will fail.
+                at:  qml/QtQuick/Layouts/qmldir
+                fix: Copy qquicklayoutsplugin.dll from the same module folder of your Qt kit.
+
+ERROR   QSD030  MSVC runtime DLL(s) MSVCP140.dll, VCRUNTIME140.dll, VCRUNTIME140_1.dll are imported
+                by InvoiceViewer.exe, Qt6Core.dll, Qt6Gui.dll (+2 more) but not shipped; a clean
+                Windows install does not provide them.
+                at:  InvoiceViewer.exe
+                fix: Run vc_redist.x64.exe from your installer (windeployqt copies it with
+                     --compiler-runtime), or copy the app-local DLLs from
+                     VC\Redist\MSVC\<version>\x64\Microsoft.VC143.CRT. If your installer already
+                     guarantees the redistributable, use --assume-vcredist.
+
+ERROR   QSD050  qt.conf: Plugins=plugins resolves to plugins, which does not exist in the
+                deployment.
+                at:  qt.conf
+                fix: Create that folder with the expected content or fix Plugins in qt.conf.
+
+ERROR   QSD051  qt.conf: Translations=C:/Qt/6.8.3/msvc2022_64/translations is an absolute path; it
+                only exists on the build machine.
+                at:  qt.conf
+                fix: Use a path relative to the executable (e.g. Translations=translations) and ship
+                     that folder, or remove the Translations entry.
+
+WARNING QSD011  Qt6Network is used but no TLS backend (tls/qschannelbackend.dll or
+                tls/qopensslbackend.dll) is shipped; HTTPS requests will fail, often without a
+                visible error.
+                at:  tls/
+                fix: Copy plugins/tls/qschannelbackend.dll to tls/ (Schannel uses the Windows
+                     certificate store, no OpenSSL needed).
+
+WARNING QSD014  Images needing imageformats/qsvg.dll are used (examples/broken-app-src/qml/main.qml
+                (images/logo.svg), examples/broken-app-src/qml/images/logo.svg) but the plugin is
+                not shipped; they will not be displayed.
+                at:  imageformats/qsvg.dll
+                fix: Copy plugins/imageformats/qsvg.dll to imageformats/ (it also needs Qt6Svg.dll).
+
+WARNING QSD040  InvoiceViewer.exe has no Authenticode signature; SmartScreen and some antivirus
+                products will warn or block it on client machines.
+                at:  InvoiceViewer.exe
+                fix: Sign it with signtool sign /fd SHA256 /tr <timestamp-url> /td SHA256 (an
+                     Authenticode code-signing certificate is required).
+
+INFO    QSD041  2 DLL(s) have no Authenticode signature (platforms/qminimal.dll,
+                qml/QtQuick/qtquick2plugin.dll).
+                at:  platforms/qminimal.dll
+                fix: Sign your own DLLs; for third-party DLLs, prefer the vendor's signed builds.
+
+Summary: 8 errors, 3 warnings, 1 info.

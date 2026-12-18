@@ -1,0 +1,2 @@
+module QtQuick.Layouts
+plugin qquicklayoutsplugin

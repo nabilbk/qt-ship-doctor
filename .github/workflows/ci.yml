@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ruff==0.16.9
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: LLVM cross tools (real-linker fixtures)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends clang lld llvm
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Tests with coverage
+        run: >-
+          pytest --cov=qt_ship_doctor --cov-branch --cov-report=term-missing
+          --cov-report=xml --cov-fail-under=85 -ra
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-${{ matrix.os }}-py${{ matrix.python }}
+          path: coverage.xml
+
+  build:
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build
+      - run: python -m build
+      - name: Checksums (traceability)
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Smoke test the wheel
+        run: |
+          python -m pip install dist/*.whl
+          qt-ship-doctor --version
+          qt-ship-doctor rules
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ github.sha }}
+          path: dist/
+
+  action-self-test:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the composite action on the broken demo
+        id: qsd
+        continue-on-error: true
+        uses: ./
+        with:
+          path: examples/broken-app
+          qml-dir: examples/broken-app-src/qml
+          args: --search-path examples/dev-machine-path
+      - name: The demo must be reported as broken (exit code 1)
+        env:
+          CODE: ${{ steps.qsd.outputs.exit-code }}
+          REPORT: ${{ steps.qsd.outputs.report }}
+        run: |
+          test "$CODE" = "1"
+          grep -q "QSD010" "$REPORT"
+          grep -q "QSD020" "$REPORT"

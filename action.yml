@@ -1,0 +1,73 @@
+name: Qt Ship Doctor
+description: >-
+  Static checks of a Windows Qt 6 deployment folder (missing DLLs, plugins, QML modules,
+  MSVC runtime, architecture, signatures, qt.conf). Publishes a Markdown report to the job summary.
+author: IDEV
+branding:
+  icon: package
+  color: green
+
+inputs:
+  path:
+    description: Deployment folder to check (the folder that contains the .exe, after windeployqt).
+    required: true
+  qml-dir:
+    description: Optional QML source folder used to check QML imports.
+    required: false
+    default: ""
+  fail-on:
+    description: Lowest severity that fails the step (error, warning, info, never).
+    required: false
+    default: error
+  args:
+    description: Extra arguments passed to `qt-ship-doctor check` (space separated).
+    required: false
+    default: ""
+  python-version:
+    description: Python version used to run the tool.
+    required: false
+    default: "3.12"
+
+outputs:
+  exit-code:
+    description: 0 = ok, 1 = findings at or above fail-on, 2 = usage or internal error.
+    value: ${{ steps.run.outputs.exit-code }}
+  report:
+    description: Path of the Markdown report file.
+    value: ${{ steps.run.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install qt-ship-doctor
+      shell: bash
+      run: python -m pip install --disable-pip-version-check --quiet "$GITHUB_ACTION_PATH"
+
+    - name: Run qt-ship-doctor
+      id: run
+      shell: bash
+      # Inputs go through the environment, never interpolated into the script.
+      env:
+        QSD_PATH: ${{ inputs.path }}
+        QSD_QML_DIR: ${{ inputs.qml-dir }}
+        QSD_FAIL_ON: ${{ inputs.fail-on }}
+        QSD_ARGS: ${{ inputs.args }}
+      run: |
+        set +e
+        report="$RUNNER_TEMP/qt-ship-doctor.md"
+        cmd=(qt-ship-doctor check "$QSD_PATH" --markdown -o "$report" --fail-on "$QSD_FAIL_ON")
+        if [ -n "$QSD_QML_DIR" ]; then cmd+=(--qml-dir "$QSD_QML_DIR"); fi
+        read -r -a extra <<< "$QSD_ARGS"
+        "${cmd[@]}" "${extra[@]}"
+        code=$?
+        if [ -f "$report" ]; then
+          cat "$report"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        echo "report=$report" >> "$GITHUB_OUTPUT"
+        exit "$code"
