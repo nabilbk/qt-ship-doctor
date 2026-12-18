@@ -2,7 +2,7 @@
 
 *"It works on my machine."* Qt Ship Doctor statically checks a **Windows Qt 6 deployment folder** (the output of `windeployqt`, an installer staging folder, a CI artifact) and tells you, before your customer does, why the application will not start or will misbehave on a clean machine.
 
-[Version française](README.fr.md) · [Rules](docs/RULES.md) · [Specification (FR)](docs/SPEC.md) · [ADR 0001 (FR)](docs/adr/0001-language-and-pe-parsing.md)
+[Rules](docs/RULES.md) · [Specification](docs/SPEC.md) · [Architecture](docs/ARCHITECTURE.md) · [ADR 0001](docs/adr/0001-language-and-pe-parsing.md) · [Test plan](docs/TEST_PLAN.md) · [System DLLs](docs/SYSTEM_DLLS.md)
 
 Status: **v0.1, alpha**. Static analysis only: no binary is executed.
 

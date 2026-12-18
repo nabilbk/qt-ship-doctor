@@ -1,51 +1,51 @@
 # Architecture (v0.1)
 
-Décisions structurantes : [ADR 0001](adr/0001-language-and-pe-parsing.md) (langage et lecture PE).
+Foundational decisions: [ADR 0001](adr/0001-language-and-pe-parsing.md) (language and PE parsing).
 
-## C4 niveau 1 — contexte
+## C4 level 1 — context
 
 ```mermaid
 flowchart LR
-    dev([Développeur Qt]) -- "qt-ship-doctor check dist/" --> qsd[Qt Ship Doctor]
+    dev([Qt developer]) -- "qt-ship-doctor check dist/" --> qsd[Qt Ship Doctor]
     ci([GitHub Actions]) -- "action.yml" --> qsd
-    qsd -- lit, sans exécuter --> deploy[(Dossier de déploiement Windows<br/>.exe, .dll, plugins/, qml/, qt.conf)]
-    qsd -- lit --> src[(Sources QML / assets<br/>--qml-dir, --source-dir)]
-    qsd -- rapport texte / JSON / Markdown<br/>code de sortie 0/1/2 --> dev
-    qsd -- résumé du job --> ci
+    qsd -- reads, does not execute --> deploy[(Windows deployment folder<br/>.exe, .dll, plugins/, qml/, qt.conf)]
+    qsd -- reads --> src[(QML sources / assets<br/>--qml-dir, --source-dir)]
+    qsd -- text / JSON / Markdown report<br/>exit code 0/1/2 --> dev
+    qsd -- job summary --> ci
 ```
 
-## C4 niveau 2 — conteneurs et modules
+## C4 level 2 — containers and modules
 
-Un seul conteneur : un paquet Python (`qt_ship_doctor`) sans dépendance d'exécution.
+A single container: a Python package (`qt_ship_doctor`) with no runtime dependency.
 
 ```mermaid
 flowchart TB
-    cli[cli.py<br/>argparse, codes de sortie] --> analyzer[analyzer.py<br/>inventaire + règles QSDnnn]
-    analyzer --> pe[pe.py<br/>lecteur PE : machine, imports,<br/>imports différés, sécurité]
-    analyzer --> qml[qml.py<br/>imports QML, qmldir]
-    analyzer --> qtconf[qtconf.py<br/>qt.conf, chemins Qt 6]
-    analyzer --> sys[sysdlls.py<br/>DLL système, API sets]
-    analyzer --> findings[findings.py<br/>catalogue des règles, Finding]
-    cli --> report[report.py<br/>texte, JSON, Markdown]
-    tests[[tests + examples]] --> pewriter[pewriter.py<br/>écrivain PE de fixtures]
+    cli[cli.py<br/>argparse, exit codes] --> analyzer[analyzer.py<br/>inventory + QSDnnn rules]
+    analyzer --> pe[pe.py<br/>PE reader: machine, imports,<br/>delay imports, security]
+    analyzer --> qml[qml.py<br/>QML imports, qmldir]
+    analyzer --> qtconf[qtconf.py<br/>qt.conf, Qt 6 paths]
+    analyzer --> sys[sysdlls.py<br/>system DLLs, API sets]
+    analyzer --> findings[findings.py<br/>rule catalogue, Finding]
+    cli --> report[report.py<br/>text, JSON, Markdown]
+    tests[[tests + examples]] --> pewriter[pewriter.py<br/>fixture PE writer]
 ```
 
-Flux : `cli` valide les arguments → `analyzer` parcourt le dossier, lit chaque PE une fois, construit l'index des noms de fichiers par dossier (insensible à la casse), applique les règles dans un ordre fixe → liste de `Finding` triée (gravité, id, fichier) → `report` rend le format demandé. Les règles sont des fonctions pures de l'inventaire : pas d'état global, pas d'E/S hors lecture.
+Flow: `cli` validates the arguments → `analyzer` walks the folder, reads each PE once, builds a per-folder filename index (case-insensitive), applies the rules in a fixed order → list of `Finding` objects sorted (severity, id, file) → `report` renders the requested format. Rules are pure functions of the inventory: no global state, no I/O beyond reading.
 
-## Budget de performance
+## Performance budget
 
-| Étape | Budget (300 fichiers) | Remarque |
+| Step | Budget (300 files) | Note |
 |---|---|---|
-| Parcours du dossier | < 0,2 s | `os.walk`, un seul passage |
-| Lecture PE | < 2 s | lecture du fichier entier, décodage de quelques en-têtes |
-| Règles | < 0,5 s | index en mémoire, aucune E/S sauf recherche QML embarqué |
-| Total | **< 5 s** (NFR-1) | mesuré par un test ; en local ≈ 0,1 s |
+| Folder walk | < 0.2 s | `os.walk`, a single pass |
+| PE reading | < 2 s | whole-file read, decode of a few headers |
+| Rules | < 0.5 s | in-memory index, no I/O except embedded-QML search |
+| Total | **< 5 s** (NFR-1) | measured by a test; locally ≈ 0.1 s |
 
-## Risques techniques et prototypes
+## Technical risks and prototypes
 
-| Risque | Prototype / preuve dans la v0.1 |
+| Risk | Prototype / evidence in v0.1 |
 |---|---|
-| Lecteur PE maison incorrect sur de vrais binaires | `tests/test_real_linker.py` : PE x86, x64, arm64 produits par clang + lld-link, avec imports et imports différés, comparés au résultat du lecteur. |
-| Fichiers malformés (plantage, boucle) | Tests de corruption dans `tests/test_pe.py`. |
-| Modèle de recherche des plugins / modules QML de Qt 6 | Documenté dans `docs/RULES.md` ; à confronter à un vrai `windeployqt` en v0.2 (non testable ici : pas de Qt Windows). |
-| QML embarqué compressé | Heuristique limitée au QML non compressé ; QSD022 sinon. Décompression prévue en v0.2. |
+| Home-grown PE reader wrong on real binaries | `tests/test_real_linker.py`: x86, x64, arm64 PE files produced by clang + lld-link, with imports and delay imports, compared with the reader's result. |
+| Malformed files (crash, loop) | Corruption tests in `tests/test_pe.py`. |
+| Qt 6 plugin / QML module lookup model | Documented in `docs/RULES.md`; to be checked against a real `windeployqt` in v0.2 (not testable here: no Windows Qt). |
+| Compressed embedded QML | Heuristic limited to uncompressed QML; QSD022 otherwise. Decompression planned for v0.2. |

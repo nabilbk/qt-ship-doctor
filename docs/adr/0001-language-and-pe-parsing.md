@@ -1,41 +1,41 @@
-# ADR 0001 — Langage d'implémentation et lecture des binaires PE
+# ADR 0001 — Implementation language and PE binary parsing
 
-- Statut : **acceptée** (v0.1), à revoir au jalon v0.2
-- Date : 18/11/2026
-- Auteur : Viktor (architecture), IDEV
-- Décideur : Nabil
+- Status: **accepted** (v0.1), to be revisited at the v0.2 milestone
+- Date: 18/11/2026
+- Author: Viktor (architecture), IDEV
+- Decision maker: Nabil
 
-## Contexte
+## Context
 
-Qt Ship Doctor doit lire des binaires Windows (format PE/COFF) : table d'import, imports différés, type de machine, table de sécurité Authenticode. Contraintes issues de la [spécification](../SPEC.md) :
+Qt Ship Doctor must read Windows binaries (PE/COFF format): import table, delay imports, machine type, Authenticode security directory. Constraints from the [specification](../SPEC.md):
 
-- s'exécuter **sous Linux en CI** sur des binaires Windows produits ailleurs, et aussi sous Windows chez le développeur (NFR-3) ;
-- s'installer en une commande et tourner dans une **GitHub Action composite** sans étape de compilation ;
-- 300 fichiers en moins de 5 s (NFR-1) : le travail est de l'E/S et la lecture de quelques en-têtes, pas du calcul ;
-- outil open source, contributions attendues de développeurs Qt/C++ qui ne sont pas forcément développeurs Python.
+- run **on Linux in CI** against Windows binaries produced elsewhere, and also on Windows on the developer machine (NFR-3);
+- install with a single command and run in a **composite GitHub Action** with no compile step;
+- 300 files in under 5 s (NFR-1): the work is I/O and reading a few headers, not computation;
+- open-source tool, contributions expected from Qt/C++ developers who are not necessarily Python developers.
 
-## Options étudiées
+## Options considered
 
-| Option | Pour | Contre |
+| Option | For | Against |
 |---|---|---|
-| **A. Python ≥ 3.10 + `pefile`** | Bibliothèque PE éprouvée et complète ; Python présent sur tous les runners ; `pip install`. | Dépendance tierce pour 3 répertoires de données sur 16 ; `pefile` analyse beaucoup plus que nécessaire ; une dépendance de plus à verrouiller et à auditer. |
-| **B. Python ≥ 3.10, lecteur PE minimal en bibliothèque standard (`struct`)** | Zéro dépendance d'exécution : installation triviale, y compris hors ligne ou derrière un proxy d'entreprise ; code court (≈ 240 lignes) et entièrement testable ; même distribution et même CLI que A. | Code PE à maintenir nous-mêmes ; robustesse face aux fichiers malformés à prouver par nos tests. |
-| C. C++17 + Qt (ou LIEF) | Langage de l'agence ; « dogfooding » Qt. | Binaire à compiler et signer pour chaque OS ; Action GitHub plus lourde (téléchargement d'artefacts) ; itérations plus lentes. |
-| D. Go (`debug/pe`) ou Rust (`goblin`) | Binaire unique statique, rapide ; parseur PE standard (Go). | Langage hors du cœur de compétence de l'équipe ; publication de binaires multiplateformes et signés dès la v0.1. |
+| **A. Python ≥ 3.10 + `pefile`** | Proven, complete PE library; Python present on every runner; `pip install`. | Third-party dependency for 3 of 16 data directories; `pefile` parses much more than needed; one more dependency to pin and audit. |
+| **B. Python ≥ 3.10, minimal PE reader on the standard library (`struct`)** | Zero runtime dependency: trivial install, including offline or behind a corporate proxy; short code (≈ 240 lines) and fully testable; same distribution and CLI as A. | PE code we must maintain ourselves; robustness against malformed files must be proven by our tests. |
+| C. C++17 + Qt (or LIEF) | Agency language; Qt dogfooding. | Binary to compile and sign for each OS; heavier GitHub Action (artifact download); slower iteration. |
+| D. Go (`debug/pe`) or Rust (`goblin`) | Single static binary, fast; standard PE parser (Go). | Language outside the team's core skills; shipping signed multi-platform binaries from v0.1. |
 
-## Décision
+## Decision
 
-**Option B : Python ≥ 3.10, lecteur PE minimal écrit sur la bibliothèque standard**, avec une interface interne (`qt_ship_doctor.pe.parse_file` → `PEInfo`) qui permet de passer à `pefile` sans toucher aux règles si le besoin grandit (ressources, validation de signature en v0.2).
+**Option B: Python ≥ 3.10, a minimal PE reader written on the standard library**, with an internal interface (`qt_ship_doctor.pe.parse_file` → `PEInfo`) that allows switching to `pefile` without touching the rules if the need grows (resources, signature validation in v0.2).
 
-Arguments décisifs :
+Decisive arguments:
 
-1. Nous lisons uniquement l'en-tête COFF, l'en-tête optionnel et les répertoires 1 (imports), 4 (sécurité) et 13 (imports différés) : la spécification PE de Microsoft suffit et le code reste petit.
-2. Une action GitHub et un outil de diagnostic doivent fonctionner partout, y compris sur des machines de build isolées. Constat concret lors du développement de la v0.1 : le poste de build n'avait pas accès à PyPI ; `pefile` n'était pas installable, la version B a pu être développée, testée et empaquetée quand même.
-3. La forme CLI attendue est `qt-ship-doctor check <dossier>`, installable par `pip`, point d'entrée `console_scripts` : identique pour A et B.
+1. We only read the COFF header, the optional header and directories 1 (imports), 4 (security) and 13 (delay imports): Microsoft's PE specification is enough and the code stays small.
+2. A GitHub Action and a diagnostic tool must work everywhere, including isolated build machines. Concrete finding during v0.1 development: the build machine had no PyPI access; `pefile` could not be installed, and option B could still be developed, tested and packaged.
+3. The expected CLI shape is `qt-ship-doctor check <folder>`, installable with `pip`, `console_scripts` entry point: identical for A and B.
 
-## Conséquences
+## Consequences
 
-- **Positives** : `dependencies = []` ; installation de l'action en quelques secondes ; aucune exécution des binaires analysés (lecture d'octets uniquement).
-- **Négatives / à surveiller** : la robustesse du lecteur PE relève de nous. Parades : bornes vérifiées à chaque lecture, nombre de descripteurs limité, `PEError` au lieu d'exceptions arbitraires, tests sur fichiers corrompus, et **recoupement avec des PE produits par un vrai éditeur de liens** (clang + lld-link, x86/x64/arm64) dans `tests/test_real_linker.py`.
-- Les fixtures de test sont produites par un petit écrivain PE (`pewriter.py`), ce qui évite d'exiger mingw-w64 ou une installation de Qt dans la CI.
-- La validation de la chaîne Authenticode (v0.2) demandera de la cryptographie (PKCS#7, X.509) : on réévaluera alors `pefile` + `cryptography`, ou `signtool verify` sur runner Windows. Cette ADR sera remplacée par une nouvelle si l'option change.
+- **Positive**: `dependencies = []`; the Action installs in a few seconds; analysed binaries are never executed (byte reads only).
+- **Negative / to watch**: PE reader robustness is our responsibility. Mitigations: bounds checked on every read, descriptor count limited, `PEError` instead of arbitrary exceptions, tests on corrupted files, and a **cross-check against PE files produced by a real linker** (clang + lld-link, x86/x64/arm64) in `tests/test_real_linker.py`.
+- Test fixtures are produced by a small PE writer (`pewriter.py`), which avoids requiring mingw-w64 or a Qt install in CI.
+- Authenticode chain validation (v0.2) will need cryptography (PKCS#7, X.509): we will then reassess `pefile` + `cryptography`, or `signtool verify` on a Windows runner. This ADR will be superseded if the option changes.
